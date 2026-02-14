@@ -15,6 +15,11 @@
 - **Geri Alma Sistemi**: Meta veri, yeniden adlandırma ve kapak resmi değişikliklerini güvenle geri alma.
 - **Akıllı Bilgi Paneli**: Teknik detayları (bit hızı, süre, vb.) ve kapak resmi durumunu görüntüler.
 
+## Ekran Görüntüleri
+
+![Ana Ekran](screenshot/20260214_174047.png)
+![Komut Modu](screenshot/20260214_174107.png)
+
 ## Gereksinimler
 
 - Python 3.6+

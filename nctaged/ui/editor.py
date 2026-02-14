@@ -5,18 +5,12 @@ from typing import List, Optional, Any
 
 from nctaged.ui.colors import Colors
 from nctaged.core.music import MusicFile
-from nctaged.core.player import MPVController
 from nctaged.ui.table import TableEditor
 from nctaged.ui.browser import FileBrowser
 from nctaged.ui.command import CommandMode
 from nctaged.utils.undo import undo_manager
 
 class SuperID3Editor:
-    def __init__(self, stdscr):
-        self.stdscr = stdscr
-        self.colors = Colors()
-        self.colors.setup()
-        
     def __init__(self, stdscr):
         self.stdscr = stdscr
         self.colors = Colors()
