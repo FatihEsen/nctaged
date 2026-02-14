@@ -13,6 +13,7 @@
     - Klasördeki kapak resmini otomatik bulmak için `:autocover` komutu.
 - **Toplu Yeniden Adlandırma**: Özelleştirilebilir şablonlar kullanarak dosyaları etiketlerine göre yeniden adlandırma.
 - **Geri Alma Sistemi**: Meta veri, yeniden adlandırma ve kapak resmi değişikliklerini güvenle geri alma.
+- **3 Sütunlu Gezgin**: `lf` veya `ranger` tarzı (Ebeveyn, Mevcut, Önizleme) gezinme moduna geçildi.
 - **Akıllı Bilgi Paneli**: Teknik detayları (bit hızı, süre, vb.) ve kapak resmi durumunu görüntüler.
 
 ## Ekran Görüntüleri
@@ -66,7 +67,7 @@ python3 run.py
 | `:wq` | Kaydet ve çık. |
 | `:cd <yol>` | Dizin değiştir. |
 | `:tag <alan> <değer>` | Seçili dosyalar için toplu etiket ayarla (örn: `:tag artist Queen`). |
-| `:ren` / `:rename` | Dosyaları etiketlere göre yeniden adlandır. Şablon yardımı için `-h` kullanın. |
+| `:ren` / `:rename` | Dosyaları etiketlere göre yeniden adlandır. Argümansız kullanımda interaktif menü açar. |
 | `:cover <resim>` | Seçili dosyalar için kapak resmi ayarla. |
 | `:autocover` | Otomatik olarak `cover.jpg`, `folder.jpg`, vb. ara ve uygula. |
 | `:auto` / `:autonumber` | Sıralamaya göre parçaları otomatik numaralandır. |
