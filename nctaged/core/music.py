@@ -30,7 +30,17 @@ class MusicFile:
         self.error = None
         self.warning = None
         self._original_values = {}
+        self._original_values = {}
         self._load()
+
+    def update_path(self, new_path: Path):
+        """Dosya yolu değiştiğinde çağrılır (rename sonrası)."""
+        self.path = new_path.resolve()
+        self.filename = self.path.name
+        # Mutagen nesnesini yeniden yüklemeye gerek yok, sadece kaydederken path'i biliyor mu?
+        # Mutagen MP3 nesnesi path'i 'filename' attribute'unda tutar.
+        if self.audio:
+            self.audio.filename = str(self.path)
 
     def _load(self):
         try:
@@ -230,6 +240,57 @@ class MusicFile:
             return False
 
             return False
+
+    def apply_pattern(self, pattern: str) -> str:
+        """Dosya adını şablona göre oluşturur."""
+        # Basit yer tutucu değişimi
+        filename = pattern
+        
+        track_raw = self.get_field('track_num') or '0'
+        track_padded = '00'
+        if track_raw:
+            # 1/10 formatını temizle
+            clean_track = track_raw.split('/')[0]
+            try:
+                # Sayıya çevir ve 2 haneli yap (veya daha fazla gerekirse)
+                track_padded = str(int(clean_track)).zfill(2)
+            except:
+                track_padded = clean_track.zfill(2)
+
+        # Olası yer tutucular
+        placeholders = {
+            '%artist%': self.get_field('artist') or 'Unknown Artist',
+            '%title%': self.get_field('title') or 'Unknown Title',
+            '%album%': self.get_field('album') or 'Unknown Album',
+            '%album_artist%': self.get_field('album_artist') or 'Unknown Artist',
+            '%year%': self.get_field('year') or '',
+            '%genre%': self.get_field('genre') or '',
+            '%track%': track_padded,
+            '%track_raw%': track_raw.split('/')[0],
+            '%disc%': (self.get_field('disc_num') or '1').split('/')[0].zfill(1),
+            '%composer%': self.get_field('composer') or '',
+            '%filename%': self.path.stem,
+            '%ext%': self.path.suffix,
+        }
+        
+        for key, value in placeholders.items():
+            if key in filename:
+                filename = filename.replace(key, str(value))
+        
+        # Uzantıyı ekle (eğer şablonda yoksa)
+        if not filename.lower().endswith('.mp3'):
+            filename += '.mp3'
+            
+        return self._sanitize_filename(filename)
+
+    def _sanitize_filename(self, filename: str) -> str:
+        """Dosya adındaki geçersiz karakterleri temizler."""
+        # Linux için sadece / ve null byte yasaktır ama daha güvenli olması için
+        # yaygın geçersiz karakterleri _ ile değiştirelim
+        invalid_chars = '<>:"/\\|?*'
+        for char in invalid_chars:
+            filename = filename.replace(char, '_')
+        return filename.strip()
 
     def remove_cover(self) -> bool:
         if not self.audio or not self.audio.tags: return False

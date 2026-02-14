@@ -204,6 +204,10 @@ class CommandMode:
                         undo_changes.append((f, old_path, f.path))
                 if undo_changes:
                     undo_manager.push(RenameAction(f"Rename: {template}", undo_changes))
+                
+                # Context (FileBrowser) yenile
+                if hasattr(self.context, '_refresh_items'):
+                    self.context._refresh_items()
             
             return result_msg, is_error
             
