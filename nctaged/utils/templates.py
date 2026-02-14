@@ -2,15 +2,15 @@ from typing import List, Tuple
 
 class RenameTemplates:
     TEMPLATES = {
-        'default': '%track%.%title% - %artist%',
-        'minimal': '%artist% - %title%',
-        'album': '%track% - %title% [%album%]',
-        'full': '%track% - %artist% - %title% (%year%) [%genre%]',
+        'default': '%track%.%title% - %artist%', # User favorite
+        'std': '%track% - %title%',
+        'artist_title': '%artist% - %title%',
+        'title_artist': '%title% - %artist%',
+        'album_track': '%album% - %track% - %title%',
+        'full': '%track% - %artist% - %title% (%year%)',
         'compact': '%artist% - %track% - %title%',
-        'date_first': '%year% - %artist% - %album% - %track% - %title%',
-        'flac_style': '%artist% - %year% - %album% - %track% - %title%',
-        'kodi': '%artist%/%album%/%track% - %title%',
-        'plex': '%artist% - %album%/%track% %title%',
+        'dots': '%track%. %title%',
+        'clean': '%track% %title%',
     }
 
     @classmethod

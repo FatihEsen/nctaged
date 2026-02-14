@@ -7,6 +7,7 @@ from typing import List, Optional, Any
 from nctaged.ui.colors import Colors
 from nctaged.core.music import MusicFile
 from nctaged.utils.undo import undo_manager, MetadataAction, RenameAction, CoverAction
+from nctaged.utils.templates import RenameTemplates
 
 class CommandMode:
     # Komut listesini tanımla
@@ -171,14 +172,22 @@ class CommandMode:
                 return ('cd', path)
             return ("Hata: Dizin bulunamadı", True)
         elif command in ['ren', 'rename']:
-            if not args or args[0] == '-h' or args[0] == '--help':
+            if args and (args[0] == '-h' or args[0] == '--help'):
                 return (RenameTemplates.get_help_text(), False)
             
-            template = RenameTemplates.get_template('default')
-            if args[0] == '-t' and len(args) >= 2:
+            template = None
+            if not args:
+                # Şablon seçme menüsü göster
+                template = self._show_template_selection(target_files)
+                if not template:
+                    return None # İptal edildi
+            elif args[0] == '-t' and len(args) >= 2:
                 template = RenameTemplates.get_template(args[1])
             elif not args[0].startswith('-'):
                 template = ' '.join(args)
+            
+            if not template:
+                 return "Geçersiz şablon veya işlem iptal edildi.", False
             
             # Undo kaydı için öncesini sakla
             rename_data = []
@@ -283,7 +292,30 @@ class CommandMode:
                 return f"{updated} dosyaya otomatik kapak eklendi.", False
             else:
                 return "Uygun kapak dosyası bulunamadı.", True
+                
+        elif command in ['auto', 'autonumber']:
+            if not target_files:
+                return "İşlem için dosya seçili değil.", False
             
+            # Dosyaları isme göre sırala (Track numarası sıralaması için güvenilir olmayabilir, isme güvenelim)
+            sorted_files = sorted(target_files, key=lambda x: x.filename)
+            
+            # Undo kaydı
+            undo_changes = []
+            for f in sorted_files:
+                undo_changes.append((f, {'track_num': f.get_field('track_num')}))
+            undo_manager.push(MetadataAction("Otomatik Numaralandırma", undo_changes))
+            
+            count = 0
+            for i, f in enumerate(sorted_files, 1):
+                # Toplam sayıya göre padding yap (örn. 10+ dosya varsa 01, 02...)
+                padding = len(str(len(sorted_files)))
+                val = str(i).zfill(padding)
+                
+                if f.set_field('track_num', val):
+                    count += 1
+            return f"{count} dosya numaralandırıldı.", False
+
         return (f"Bilinmeyen komut: {command}", True)
 
     def _apply_rename(self, files: List[MusicFile], pattern: str):
@@ -349,4 +381,69 @@ class CommandMode:
             completed = self.completion_matches[self.completion_index]
             self.buffer = ":" + completed
             self.cursor_pos = len(self.buffer)
+
+    def _show_template_selection(self, example_files) -> Optional[str]:
+        """Şablon seçimi için basit bir menü gösterir."""
+        templates = RenameTemplates.list_templates()
+        if not templates: return None
+
+        height, width = self.stdscr.getmaxyx()
+        
+        # Pencere boyutlarını hesapla
+        menu_h = len(templates) + 4
+        menu_w = int(width * 0.8)
+        start_y = (height - menu_h) // 2
+        start_x = (width - menu_w) // 2
+        
+        try:
+            win = curses.newwin(menu_h, menu_w, start_y, start_x)
+            win.box()
+            win.keypad(True)
+        except:
+             return None
+
+        win.addstr(0, 2, " Yeniden Adlandırma Şablonu Seç ", self.colors.HEADER)
+        
+        # Örnek dosya adı (ilk seçili dosyadan)
+        preview_file = example_files[0] if example_files else None
+        
+        selected_idx = 0
+        
+        while True:
+            for i, (name, pattern) in enumerate(templates):
+                y = i + 2
+                
+                prefix = " [x] " if i == selected_idx else " [ ] "
+                
+                # Önizleme oluştur
+                preview_text = ""
+                if i == selected_idx and preview_file:
+                    try:
+                        preview_text = " -> " + RenameTemplates.preview(pattern, preview_file)
+                    except: pass
+                
+                line = f"{prefix}{name}: {pattern}{preview_text}"
+                
+                attr = curses.A_NORMAL
+                if i == selected_idx:
+                    attr = self.colors.SELECTED | curses.A_BOLD
+                
+                try:
+                    win.addstr(y, 2, line[:menu_w-4], attr)
+                except: pass
+            
+            win.refresh()
+            
+            k = win.getch()
+            
+            if k == ord('q') or k == 27: # ESC
+                return None
+            elif k == curses.KEY_UP or k == ord('k'):
+                selected_idx = (selected_idx - 1) % len(templates)
+            elif k == curses.KEY_DOWN or k == ord('j'):
+                selected_idx = (selected_idx + 1) % len(templates)
+            elif k == 10 or k == 13: # Enter
+                return templates[selected_idx][1] # Pattern döndür
+
+        return None
 
