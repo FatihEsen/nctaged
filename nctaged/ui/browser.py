@@ -151,7 +151,7 @@ class FileBrowser:
                     attr |= self.colors.SPECIAL
 
             line = f" {prefix}{name}"
-            safe_addstr(y, col2_x, line.ljust(col2_w-1), attr)
+            safe_addstr(y, col2_x, line[:col2_w-1].ljust(col2_w-1), attr)
 
         # Ayırıcı çizgi
         for y in range(content_height):
@@ -164,26 +164,19 @@ class FileBrowser:
                 try:
                     entries = sorted(list(selected_preview_item.iterdir()), key=lambda x: (not x.is_dir(), x.name.lower()))
                     entries = [e for e in entries if not e.name.startswith('.')]
-                    
-                    safe_addstr(y, col3_x + 1, f"📂 {selected_preview_item.name}/", self.colors.HEADER)
-                    y += 1
-                    safe_addstr(y, col3_x + 1, "─" * (col3_w-2), self.colors.SECONDARY)
-                    y += 1
-                    
-                    for i in range(min(len(entries), content_height - 5)):
+                    max_preview = min(len(entries), content_height)
+                    for i in range(max_preview):
                         e = entries[i]
-                        prefix = "/" if e.is_dir() else " "
-                        safe_addstr(y, col3_x + 1, f"{prefix}{e.name}"[:col3_w-2], self.colors.SECONDARY if e.is_dir() else curses.A_DIM)
+                        prefix = "📁 " if e.is_dir() else "📄 "
+                        safe_addstr(y, col3_x + 1, f"{prefix}{e.name}"[:max(0, col3_w-2)], self.colors.SECONDARY if e.is_dir() else curses.A_DIM)
                         y += 1
-                        
-                    if len(entries) > content_height - 5:
+                    if len(entries) > content_height:
                          safe_addstr(y, col3_x + 1, "...", curses.A_DIM)
-
-                except PermissionError:
+                except Exception:
                     safe_addstr(y, col3_x + 1, "Erişim Reddedildi", self.colors.WARNING)
             else:
                 # Dosya Önizleme
-                safe_addstr(y, col3_x + 1, f"📄 {selected_preview_item.name}", self.colors.HEADER)
+                safe_addstr(y, col3_x + 1, f"📄 {selected_preview_item.name}"[:max(0, col3_w-2)], self.colors.HEADER)
                 y += 2
                 
                 try:

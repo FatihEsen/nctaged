@@ -179,17 +179,24 @@ class MusicFile:
             return False
 
     def save(self) -> bool:
-        if self.modified and self.audio:
-            try:
-                # v2.3 olarak kaydetmek daha uyumlu olabilir
-                self.audio.save(v2_version=3)
-                self.modified = False
-                self._original_values = {}
-                self.error = None
-                return True
-            except Exception as e:
-                self.error = str(e)
-                return False
+        if self.audio:
+            # Gömülü kapak resmi yoksa klasördeki standart kapağı otomatik bul ve ekle
+            if not self.get_cover_data():
+                local_cover = self.find_local_cover()
+                if local_cover:
+                    self.set_cover(str(local_cover))
+
+            if self.modified:
+                try:
+                    # v2.3 olarak kaydetmek daha uyumlu olabilir
+                    self.audio.save(v2_version=3)
+                    self.modified = False
+                    self._original_values = {}
+                    self.error = None
+                    return True
+                except Exception as e:
+                    self.error = str(e)
+                    return False
         return True
 
     def set_cover(self, image_path: str) -> bool:
@@ -317,18 +324,33 @@ class MusicFile:
         return None
 
     def find_local_cover(self) -> Optional[Path]:
-        patterns = ['folder', 'cover', 'album', 'front', 'art']
-        extensions = ['.jpg', '.jpeg', '.png']
         folder = self.path.parent
-        for pat in patterns:
-            for ext in extensions:
-                img_path = folder / f"{pat}{ext}"
-                if img_path.exists(): return img_path
-        
-        # Herhangi bir resim
-        for ext in extensions:
-            imgs = list(folder.glob(f"*{ext}"))
-            if imgs: return imgs[0]
+        if not folder.exists():
+            return None
+
+        patterns = [
+            'folder', 'cover', 'albumart', 'albumartsmall', 
+            'album', 'front', 'art', 'coverart', 'folderart'
+        ]
+        extensions = ['.jpg', '.jpeg', '.png']
+
+        try:
+            folder_entries = list(folder.iterdir())
+            # 1. Öncelikli standart isimleri kontrol et (Büyük/küçük harf duyarsız)
+            for pat in patterns:
+                for ext in extensions:
+                    target_name = f"{pat}{ext}".lower()
+                    for f in folder_entries:
+                        if f.is_file() and f.name.lower() == target_name:
+                            return f
+
+            # 2. Herhangi bir resim dosyası
+            for f in folder_entries:
+                if f.is_file() and f.suffix.lower() in extensions:
+                    return f
+        except Exception:
+            pass
+
         return None
 
     def get_technical_info(self) -> Dict[str, Any]:

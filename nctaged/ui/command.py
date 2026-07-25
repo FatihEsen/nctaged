@@ -15,6 +15,7 @@ class CommandMode:
         'w', 'wq', 'q', 'q!', 'quit', 'cd', 'sort', 'auto', 'autonumber',
         'ren', 'rename', 'tag', 'help', 'h', 'cover', 'autocover'
     ]
+    TAG_FIELDS = ['title', 'artist', 'album', 'track_num', 'year', 'genre', 'comment', 'composer']
 
     def __init__(self, stdscr, colors: Colors, context):
         self.stdscr = stdscr
@@ -23,6 +24,8 @@ class CommandMode:
         self.buffer = ":"
         self.cursor_pos = 1
         self.history = []
+        self.history_index = -1
+        self.history_saved_buffer = ""
         self.active = False
         self.type = 'command' # 'command' veya 'search'
         # Tab completion state
@@ -46,6 +49,8 @@ class CommandMode:
         self.active = False
         self.buffer = ":"
         self.cursor_pos = 1
+        self.history_index = -1
+        self.history_saved_buffer = ""
         self._reset_completion()
 
     def draw(self):
@@ -97,6 +102,28 @@ class CommandMode:
             if self.type == 'command':
                 self._handle_tab_completion()
             return None
+        elif k == curses.KEY_UP:
+            if self.type == 'command' and self.history:
+                if self.history_index == -1:
+                    self.history_saved_buffer = self.buffer
+                    self.history_index = len(self.history) - 1
+                elif self.history_index > 0:
+                    self.history_index -= 1
+                self.buffer = ":" + self.history[self.history_index]
+                self.cursor_pos = len(self.buffer)
+                self._reset_completion()
+            return None
+        elif k == curses.KEY_DOWN:
+            if self.type == 'command' and self.history_index != -1:
+                if self.history_index < len(self.history) - 1:
+                    self.history_index += 1
+                    self.buffer = ":" + self.history[self.history_index]
+                else:
+                    self.history_index = -1
+                    self.buffer = self.history_saved_buffer if self.history_saved_buffer else ":"
+                self.cursor_pos = len(self.buffer)
+                self._reset_completion()
+            return None
         elif k == curses.KEY_BACKSPACE or k == 127 or k == 8:
             if self.cursor_pos > 1:
                 self.buffer = self.buffer[:self.cursor_pos-1] + self.buffer[self.cursor_pos:]
@@ -127,6 +154,11 @@ class CommandMode:
     def execute(self):
         cmd_line = self.buffer[1:].strip()
         if not cmd_line: return None
+
+        if self.type == 'command':
+            if not self.history or self.history[-1] != cmd_line:
+                self.history.append(cmd_line)
+            self.history_index = -1
 
         if self.type == 'search':
             if hasattr(self.context, 'apply_filter'):
@@ -313,7 +345,7 @@ class CommandMode:
             count = 0
             for i, f in enumerate(sorted_files, 1):
                 # Toplam sayıya göre padding yap (örn. 10+ dosya varsa 01, 02...)
-                padding = len(str(len(sorted_files)))
+                padding = max(2, len(str(len(sorted_files))))
                 val = str(i).zfill(padding)
                 
                 if f.set_field('track_num', val):
@@ -358,33 +390,89 @@ class CommandMode:
             return []
         return [cmd for cmd in self.COMMAND_LIST if cmd.startswith(prefix.lower())]
 
+    def _find_arg_matches(self, cmd_name: str, arg_prefix: str) -> List[str]:
+        """Verilen komut ve argüman prefix'i için eşleşmeleri bul"""
+        if cmd_name == 'tag':
+            return [field for field in self.TAG_FIELDS if field.startswith(arg_prefix.lower())]
+        elif cmd_name == 'cd':
+            path_str = os.path.expanduser(arg_prefix)
+            if not path_str:
+                path_str = "."
+            
+            if os.path.isdir(path_str) and not arg_prefix.endswith('/'):
+                parent_dir = path_str
+                prefix_name = ""
+            else:
+                parent_dir = os.path.dirname(path_str) or "."
+                prefix_name = os.path.basename(path_str)
+            
+            matches = []
+            if os.path.isdir(parent_dir):
+                try:
+                    for entry in os.listdir(parent_dir):
+                        if entry.startswith(prefix_name):
+                            full_p = os.path.join(parent_dir, entry)
+                            if os.path.isdir(full_p):
+                                dir_prefix = os.path.dirname(arg_prefix)
+                                if dir_prefix:
+                                    rel_path = os.path.join(dir_prefix, entry)
+                                else:
+                                    rel_path = entry
+                                matches.append(rel_path + "/")
+                except Exception:
+                    pass
+            return matches
+        return []
+
     def _handle_tab_completion(self):
-        """Tab tuşu ile komut tamamlama"""
-        # Sadece komut kısmını al (: işaretinden sonrası)
-        cmd_text = self.buffer[1:].strip()
-        
-        # Eğer boşluk varsa, argüman kısmındayız, tamamlama yapma
-        if ' ' in cmd_text:
-            return
+        """Tab tuşu ile komut ve argüman tamamlama"""
+        cmd_text = self.buffer[1:]
         
         # İlk tab: eşleşmeleri bul
         if self.completion_index == -1:
             self.completion_original = cmd_text
-            self.completion_matches = self._find_matches(cmd_text)
             
-            if not self.completion_matches:
-                return
-            
-            self.completion_index = 0
+            if ' ' not in cmd_text:
+                # Komut adı tamamlama
+                self.completion_matches = self._find_matches(cmd_text)
+                if not self.completion_matches:
+                    return
+                self.completion_index = 0
+                completed = self.completion_matches[self.completion_index]
+                self.buffer = ":" + completed
+            else:
+                # Argüman tamamlama
+                parts = cmd_text.split(' ', 1)
+                cmd_name = parts[0].lower()
+                arg_prefix = parts[1]
+                
+                # Sadece ilk argüman alanında çalışalım (örn: :tag <alan> <değer>)
+                if ' ' in arg_prefix and cmd_name == 'tag':
+                    return
+                    
+                matches = self._find_arg_matches(cmd_name, arg_prefix)
+                if not matches:
+                    return
+                self.completion_matches = matches
+                self.completion_index = 0
+                completed_arg = self.completion_matches[self.completion_index]
+                self.buffer = f":{cmd_name} {completed_arg}"
         else:
             # Sonraki tab: bir sonraki eşleşmeye geç
+            if not self.completion_matches:
+                return
             self.completion_index = (self.completion_index + 1) % len(self.completion_matches)
-        
-        # Buffer'ı güncelle
-        if self.completion_matches:
-            completed = self.completion_matches[self.completion_index]
-            self.buffer = ":" + completed
-            self.cursor_pos = len(self.buffer)
+            
+            if ' ' not in self.completion_original:
+                completed = self.completion_matches[self.completion_index]
+                self.buffer = ":" + completed
+            else:
+                parts = self.completion_original.split(' ', 1)
+                cmd_name = parts[0].lower()
+                completed_arg = self.completion_matches[self.completion_index]
+                self.buffer = f":{cmd_name} {completed_arg}"
+
+        self.cursor_pos = len(self.buffer)
 
     def _show_template_selection(self, example_files) -> Optional[str]:
         """Şablon seçimi için basit bir menü gösterir."""

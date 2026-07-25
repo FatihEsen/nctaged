@@ -242,7 +242,7 @@ class TableEditor:
                 info = " Boş (Filtrelenmiş)"
             safe_addstr(footer_y, 0, info[:width-1], self.colors.SECONDARY)
         
-        shortcuts = " [↑↓←→]Hareket [Enter]Düzenle [r]Adlandır [a]OtoNum [s]Sırala [S]Kaydet [i]Bilgi [q]Kapat [/]Ara"
+        shortcuts = " [↑↓←→]Hareket [Enter]Düzenle [r]Adlandır [a]TümünüSeç [A]OtoNum [s]Sırala [S]Kaydet [i]Bilgi [q]Kapat [/]Ara"
         safe_addstr(height-1, 0, shortcuts, self.colors.SECONDARY)
         
         # Info panel çiz
@@ -374,29 +374,7 @@ class TableEditor:
         elif key == curses.KEY_RIGHT:
             if self.cursor_col < len(self.COLUMNS) - 1:
                 self.cursor_col += 1
-        elif key == ord('m'): # Aşağı taşı
-            if self.cursor_row < len(self.filtered_files) - 1:
-                idx = self.cursor_row
-                f1 = self.filtered_files[idx]
-                f2 = self.filtered_files[idx+1]
-                
-                # Swap in filtered_files
-                self.filtered_files[idx], self.filtered_files[idx+1] = self.filtered_files[idx+1], self.filtered_files[idx]
-                
-                # Swap in files too (if not the same object)
-                if self.files is not self.filtered_files:
-                    try:
-                        i1 = self.files.index(f1)
-                        i2 = self.files.index(f2)
-                        self.files[i1], self.files[i2] = self.files[i2], self.files[i1]
-                    except ValueError:
-                        pass
-                
-                self.cursor_row += 1
-                if self.cursor_row >= self.scroll_offset + max_rows:
-                    self.scroll_offset = self.cursor_row - max_rows + 1
-                self.show_message("Dosya aşağı taşındı")
-        elif key == ord('n'): # Yukarı taşı
+        elif key == ord('m'): # Yukarı taşı (m)
             if self.cursor_row > 0:
                 idx = self.cursor_row
                 f1 = self.filtered_files[idx]
@@ -418,6 +396,28 @@ class TableEditor:
                 if self.cursor_row < self.scroll_offset:
                     self.scroll_offset = self.cursor_row
                 self.show_message("Dosya yukarı taşındı")
+        elif key == ord('n'): # Aşağı taşı (n)
+            if self.cursor_row < len(self.filtered_files) - 1:
+                idx = self.cursor_row
+                f1 = self.filtered_files[idx]
+                f2 = self.filtered_files[idx+1]
+                
+                # Swap in filtered_files
+                self.filtered_files[idx], self.filtered_files[idx+1] = self.filtered_files[idx+1], self.filtered_files[idx]
+                
+                # Swap in files too (if not the same object)
+                if self.files is not self.filtered_files:
+                    try:
+                        i1 = self.files.index(f1)
+                        i2 = self.files.index(f2)
+                        self.files[i1], self.files[i2] = self.files[i2], self.files[i1]
+                    except ValueError:
+                        pass
+                
+                self.cursor_row += 1
+                if self.cursor_row >= self.scroll_offset + max_rows:
+                    self.scroll_offset = self.cursor_row - max_rows + 1
+                self.show_message("Dosya aşağı taşındı")
         elif key == ord(' '): # Boşluk: Seçim
             if self.filtered_files:
                 f = self.filtered_files[self.cursor_row]
@@ -452,18 +452,8 @@ class TableEditor:
                 
                 count = len(self.filtered_files) if new_state else 0
                 self.show_message(f"{count} dosya seçildi")
-        elif key == ord('A'): # Otomatik Numaralandır
-            # Sadece seçili dosyaları (veya tümünü) numaralandır
-            target_files = [f for f in self.filtered_files if f.selected]
-            if not target_files:
-                target_files = self.filtered_files
-            
-            # Sıralamaya göre numaralandır
-            for i, f in enumerate(target_files, 1):
-                f.set_field('track_num', str(i))
-                f.save() # Hemen kaydet
-            
-            self.show_message(f"{len(target_files)} dosya numaralandırıldı")
+        elif key == ord('A'): # Otomatik Numaralandır (Büyük A)
+            self.auto_number_tracks()
         elif key in [10, 13, curses.KEY_ENTER]: # Enter: Düzenle
             if self.filtered_files:
                 self.mode = 'edit'
@@ -487,8 +477,6 @@ class TableEditor:
                 
                 self.edit_cursor_idx = len(self.edit_buffer)
                 curses.curs_set(1)
-        elif key == ord('a'): # a: Oto numaralandır
-            self.auto_number_tracks()
         elif key == ord('s'): # s: Sırala
             self.sort_by_column()
         elif key == ord('r'):
@@ -523,10 +511,13 @@ class TableEditor:
             undo_changes.append((f, {'track_num': f.get_field('track_num')}))
         undo_manager.push(MetadataAction("Otomatik Numaralandırma", undo_changes))
 
+        total = len(target_files)
+        padding = max(2, len(str(total)))
         for i, f in enumerate(target_files, 1):
-            f.set_field('track_num', f"{i}/{len(target_files)}")
+            val = str(i).zfill(padding)
+            f.set_field('track_num', val)
         
-        self.show_message(f"{len(target_files)} dosya numaralandırıldı")
+        self.show_message(f"{len(target_files)} dosya numaralandırıldı ({padding} haneli)")
 
     def sort_by_column(self):
         """Geçerli sütuna göre sıralar."""
